@@ -1,0 +1,957 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <title>Screensaurus Remote</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --bg: #f5f2ea;
+        --card: #ffffff;
+        --ink: #1f1a16;
+        --muted: #786f66;
+        --accent: #d25f2f;
+        --accent-soft: #ffe4d7;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+        font-family: "Avenir Next", "Segoe UI", sans-serif;
+        background: radial-gradient(circle at 20% 0%, #fff8eb, var(--bg) 55%);
+        color: var(--ink);
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+
+      body {
+        padding: 0 0 14px;
+        overflow-x: hidden;
+        touch-action: manipulation;
+      }
+
+      .layout {
+        max-width: 640px;
+        margin: 0 auto;
+        display: grid;
+        gap: 12px;
+      }
+
+      .live-area {
+        padding-top: 0;
+      }
+
+      .live-tools {
+        width: min(92vw, 420px);
+        margin: 8px auto 0;
+      }
+
+      #keyboard-toggle {
+        width: 100%;
+      }
+
+      .keyboard-proxy {
+        position: fixed;
+        top: 0;
+        left: 0;
+        opacity: 0;
+        pointer-events: none;
+        width: 1px;
+        height: 1px;
+        z-index: -1;
+      }
+
+      .panel {
+        background: var(--card);
+        border-radius: 16px;
+        box-shadow: 0 12px 26px rgba(32, 16, 6, 0.12);
+        overflow: hidden;
+      }
+
+      .panel-head {
+        padding: 10px 14px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        background: linear-gradient(135deg, #fffaf4, #fff0e5);
+        border-bottom: 1px solid #f0e1d6;
+      }
+
+      .title {
+        font-weight: 700;
+      }
+
+      .subtle {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      button,
+      select,
+      input {
+        font: inherit;
+        font-size: 16px;
+      }
+
+      button {
+        border: 0;
+        background: var(--accent);
+        color: #fff;
+        border-radius: 10px;
+        padding: 8px 10px;
+        font-weight: 600;
+      }
+
+      button.secondary {
+        background: #efe5dd;
+        color: #442a19;
+      }
+
+      .phone {
+        position: relative;
+        margin: 0 auto;
+        width: min(92vw, 420px);
+        aspect-ratio: 9 / 19.5;
+        border-radius: 32px;
+        border: 10px solid #171311;
+        background: #060606;
+        overflow: hidden;
+        touch-action: none;
+      }
+
+      #feed {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+        image-rendering: auto;
+      }
+
+      .dots {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+
+      .meta-row {
+        padding: 12px 12px 8px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #c6beb7;
+      }
+
+      .dot.active {
+        background: var(--accent);
+        transform: scale(1.2);
+      }
+
+      .controls {
+        padding: 0 12px 14px;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      #status {
+        min-height: 20px;
+        font-size: 12px;
+        padding: 4px 2px;
+        color: var(--muted);
+      }
+
+      .adjust {
+        padding: 12px;
+        display: grid;
+        gap: 10px;
+      }
+
+      .adjust-row {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .adjust-row button {
+        min-width: 74px;
+      }
+
+      .adjust-step {
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .adjust-step input {
+        width: 84px;
+        border: 1px solid #e8ddd2;
+        border-radius: 10px;
+        padding: 8px;
+        background: #fffdfb;
+      }
+
+      .insert {
+        padding: 12px;
+        display: grid;
+        gap: 8px;
+      }
+
+      .insert form {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+      }
+
+      .insert input {
+        border: 1px solid #e8ddd2;
+        border-radius: 10px;
+        padding: 9px 10px;
+        background: #fffdfb;
+      }
+    </style>
+  </head>
+  <body>
+    <main class="layout">
+      <section class="live-area">
+        <div class="phone" id="phone-shell">
+          <canvas id="feed" aria-label="Live desktop feed"></canvas>
+        </div>
+        <div class="live-tools">
+          <button class="secondary" id="keyboard-toggle" type="button">Show Keyboard</button>
+          <input
+            id="keyboard-proxy"
+            class="keyboard-proxy"
+            type="text"
+            inputmode="text"
+            autocapitalize="off"
+            autocomplete="off"
+            autocorrect="off"
+            spellcheck="false"
+            aria-label="Keyboard input proxy"
+          />
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="meta-row">
+          <div class="title" id="frame-title">Connecting...</div>
+          <div class="dots" id="frame-dots"></div>
+        </div>
+        <div class="controls">
+          <button class="secondary" id="prev">Prev</button>
+          <button class="secondary" id="next">Next</button>
+          <button id="left-click">Left Click</button>
+          <button class="secondary" id="right-click">Right Click</button>
+          <button class="secondary" id="refresh">Reload Frames</button>
+        </div>
+        <div id="status"></div>
+      </section>
+
+      <section class="panel">
+        <header class="panel-head">
+          <div class="title">Insert Text</div>
+          <div class="subtle">Type here, then submit to host</div>
+        </header>
+        <div class="insert">
+          <form id="insert-form">
+            <input id="insert-text" type="text" placeholder="Text to type on host" autocomplete="off" />
+            <button type="submit">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel">
+        <header class="panel-head">
+          <div class="title">Visible Frame</div>
+          <div class="subtle">Move and scale selected frame</div>
+        </header>
+        <div class="adjust">
+          <div class="subtle" id="frame-geometry">x: -, y: -, w: -, h: -</div>
+          <div class="adjust-row">
+            <button class="secondary" id="move-up">Up</button>
+          </div>
+          <div class="adjust-row">
+            <button class="secondary" id="move-left">Left</button>
+            <button class="secondary" id="move-down">Down</button>
+            <button class="secondary" id="move-right">Right</button>
+          </div>
+          <div class="adjust-row">
+            <button id="scale-down">Scale -</button>
+            <button id="scale-up">Scale +</button>
+          </div>
+          <label class="adjust-step subtle">
+            Move step (px)
+            <input id="move-step" type="number" min="1" max="1000" step="1" value="36" />
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const state = {
+        frames: [],
+        current: 0,
+        polling: null,
+        pointerDown: false,
+        pointerId: null,
+        lastPointerX: 0,
+        lastPointerY: 0,
+        pointerStartX: 0,
+        pointerStartY: 0,
+        pointerStartAt: 0,
+        pointerMoved: false,
+        keyboardOpen: false,
+        keyboardScrollLockY: 0,
+        streamFrameId: null,
+        streamSocket: null,
+        streamToken: 0,
+        renderBusy: false,
+        pendingBlob: null,
+      };
+
+      const streamTuning = {
+        quality: 62,
+        scale: 1.0,
+        fps: 30,
+      };
+
+      const el = {
+        feed: document.getElementById("feed"),
+        frameTitle: document.getElementById("frame-title"),
+        status: document.getElementById("status"),
+        dots: document.getElementById("frame-dots"),
+        frameGeometry: document.getElementById("frame-geometry"),
+        moveStep: document.getElementById("move-step"),
+        insertForm: document.getElementById("insert-form"),
+        insertText: document.getElementById("insert-text"),
+        keyboardToggle: document.getElementById("keyboard-toggle"),
+        keyboardProxy: document.getElementById("keyboard-proxy"),
+      };
+      const feedCtx =
+        el.feed.getContext("2d", { alpha: false, desynchronized: true }) || el.feed.getContext("2d");
+      if (feedCtx) {
+        feedCtx.imageSmoothingEnabled = false;
+      }
+
+      function setStatus(text) {
+        el.status.textContent = text || "";
+      }
+
+      function currentFrame() {
+        return state.frames[state.current] || null;
+      }
+
+      function switchFrame(nextIndex) {
+        if (!state.frames.length) {
+          return;
+        }
+        state.current = (nextIndex + state.frames.length) % state.frames.length;
+        renderFrameMeta();
+        attachStream(true);
+      }
+
+      function switchByOffset(offset) {
+        switchFrame(state.current + offset);
+      }
+
+      function renderFrameMeta() {
+        const frame = currentFrame();
+        if (!frame) {
+          el.frameTitle.textContent = "No frames";
+          el.dots.innerHTML = "";
+          el.frameGeometry.textContent = "x: -, y: -, w: -, h: -";
+          return;
+        }
+
+        el.frameTitle.textContent = `${frame.name} (${frame.mode})`;
+        el.frameGeometry.textContent = `x: ${frame.x}, y: ${frame.y}, w: ${frame.width}, h: ${frame.height}`;
+
+        el.dots.innerHTML = state.frames
+          .map((_, i) => `<span class="dot ${i === state.current ? "active" : ""}"></span>`)
+          .join("");
+      }
+
+      async function fetchFrames() {
+        const previousFrameId = currentFrame()?.id ?? null;
+        const response = await fetch("/api/frames", { cache: "no-store" });
+        if (!response.ok) {
+          throw new Error(`frame list failed (${response.status})`);
+        }
+
+        const frames = await response.json();
+        state.frames = frames;
+
+        if (state.current >= state.frames.length) {
+          state.current = 0;
+        }
+
+        if (!state.frames.length) {
+          closeStreamSocket();
+          state.streamFrameId = null;
+          state.pendingBlob = null;
+          state.renderBusy = false;
+          clearFeedCanvas();
+        }
+
+        renderFrameMeta();
+        const currentId = currentFrame()?.id ?? null;
+        if (previousFrameId !== currentId) {
+          attachStream(true);
+        }
+      }
+
+      function wsStreamUrl(frameId) {
+        const proto = location.protocol === "https:" ? "wss" : "ws";
+        const stamp = Date.now();
+        return `${proto}://${location.host}/api/frame/${frameId}/stream.ws?t=${stamp}&q=${streamTuning.quality}&s=${streamTuning.scale}&fps=${streamTuning.fps}`;
+      }
+
+      async function renderNextFrame() {
+        if (state.renderBusy || !state.pendingBlob) {
+          return;
+        }
+
+        const blob = state.pendingBlob;
+        state.pendingBlob = null;
+        state.renderBusy = true;
+
+        try {
+          if (typeof createImageBitmap === "function") {
+            const bitmap = await createImageBitmap(blob);
+            if (el.feed.width !== bitmap.width || el.feed.height !== bitmap.height) {
+              el.feed.width = bitmap.width;
+              el.feed.height = bitmap.height;
+            }
+            if (feedCtx) {
+              feedCtx.drawImage(bitmap, 0, 0, el.feed.width, el.feed.height);
+            }
+            bitmap.close();
+          } else {
+            const url = URL.createObjectURL(blob);
+            try {
+              const image = await new Promise((resolve, reject) => {
+                const tempImage = new Image();
+                tempImage.onload = () => resolve(tempImage);
+                tempImage.onerror = reject;
+                tempImage.src = url;
+              });
+              if (el.feed.width !== image.width || el.feed.height !== image.height) {
+                el.feed.width = image.width;
+                el.feed.height = image.height;
+              }
+              if (feedCtx) {
+                feedCtx.drawImage(image, 0, 0, el.feed.width, el.feed.height);
+              }
+            } finally {
+              URL.revokeObjectURL(url);
+            }
+          }
+        } catch (error) {
+          setStatus(`Render error: ${error.message}`);
+        } finally {
+          state.renderBusy = false;
+          if (state.pendingBlob) {
+            renderNextFrame();
+          } else {
+            requestNextFrame();
+          }
+        }
+      }
+
+      function requestNextFrame() {
+        const ws = state.streamSocket;
+        if (!ws || ws.readyState !== WebSocket.OPEN) {
+          return;
+        }
+        try {
+          ws.send("next");
+        } catch (_) {
+          // ignored
+        }
+      }
+
+      function closeStreamSocket() {
+        state.streamToken += 1;
+        if (state.streamSocket) {
+          try {
+            state.streamSocket.close();
+          } catch (_) {
+            // ignored
+          }
+          state.streamSocket = null;
+        }
+      }
+
+      function clearFeedCanvas() {
+        if (feedCtx && el.feed.width && el.feed.height) {
+          feedCtx.clearRect(0, 0, el.feed.width, el.feed.height);
+        }
+      }
+
+      function attachStream(force) {
+        const frame = currentFrame();
+        if (!frame) {
+          closeStreamSocket();
+          state.streamFrameId = null;
+          state.pendingBlob = null;
+          state.renderBusy = false;
+          clearFeedCanvas();
+          return;
+        }
+
+        if (!force && state.streamFrameId === frame.id) {
+          return;
+        }
+
+        closeStreamSocket();
+        state.streamFrameId = frame.id;
+        state.pendingBlob = null;
+        state.renderBusy = false;
+
+        const token = state.streamToken;
+        const ws = new WebSocket(wsStreamUrl(frame.id));
+        ws.binaryType = "blob";
+        state.streamSocket = ws;
+
+        ws.onmessage = (event) => {
+          if (token !== state.streamToken) {
+            return;
+          }
+          const blob = event.data instanceof Blob ? event.data : new Blob([event.data], { type: "image/jpeg" });
+          state.pendingBlob = blob;
+          renderNextFrame();
+        };
+
+        ws.onopen = () => {
+          if (token !== state.streamToken) {
+            return;
+          }
+          requestNextFrame();
+        };
+
+        ws.onclose = () => {
+          if (token !== state.streamToken) {
+            return;
+          }
+          state.streamSocket = null;
+          if (document.visibilityState === "visible" && currentFrame()?.id === frame.id) {
+            setTimeout(() => attachStream(true), 180);
+          }
+        };
+
+        ws.onerror = () => {
+          if (token !== state.streamToken) {
+            return;
+          }
+          ws.close();
+        };
+      }
+
+      function stopPolling() {
+        if (state.polling) {
+          clearInterval(state.polling);
+          state.polling = null;
+        }
+      }
+
+      function startPolling() {
+        stopPolling();
+        state.polling = setInterval(async () => {
+          try {
+            await fetchFrames();
+          } catch (_) {
+            // ignored in background loop
+          }
+        }, 4000);
+      }
+
+      async function sendInput(payload) {
+        const frame = currentFrame();
+        if (!frame) {
+          return false;
+        }
+
+        try {
+          const response = await fetch(`/api/frame/${frame.id}/input`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || `input failed (${response.status})`);
+          }
+
+          return true;
+        } catch (error) {
+          setStatus(`Input error: ${error.message}`);
+          return false;
+        }
+      }
+
+      async function updateVisibleFrame(patchPayload) {
+        const frame = currentFrame();
+        if (!frame) {
+          return;
+        }
+
+        try {
+          const response = await fetch(`/api/frames/${frame.id}`, {
+            method: "PATCH",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(patchPayload),
+          });
+
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.error || `frame update failed (${response.status})`);
+          }
+
+          const updated = await response.json();
+          state.frames[state.current] = updated;
+          renderFrameMeta();
+          attachStream(true);
+        } catch (error) {
+          setStatus(error.message);
+        }
+      }
+
+      function wirePointer() {
+        const TAP_MAX_DURATION_MS = 260;
+        const TAP_MAX_TRAVEL_PX = 7;
+        const PAN_LOCK_TRAVEL_PX = 5;
+
+        el.feed.addEventListener("pointerdown", (event) => {
+          el.feed.setPointerCapture(event.pointerId);
+          state.pointerDown = true;
+          state.pointerId = event.pointerId;
+          state.lastPointerX = event.clientX;
+          state.lastPointerY = event.clientY;
+          state.pointerStartX = event.clientX;
+          state.pointerStartY = event.clientY;
+          state.pointerStartAt = performance.now();
+          state.pointerMoved = false;
+        });
+
+        el.feed.addEventListener("pointermove", (event) => {
+          if (!state.pointerDown || event.pointerId !== state.pointerId) {
+            return;
+          }
+
+          const rect = el.feed.getBoundingClientRect();
+          if (!rect.width || !rect.height) {
+            return;
+          }
+
+          const rawDx = event.clientX - state.lastPointerX;
+          const rawDy = event.clientY - state.lastPointerY;
+          state.lastPointerX = event.clientX;
+          state.lastPointerY = event.clientY;
+          const travelFromStart = Math.hypot(event.clientX - state.pointerStartX, event.clientY - state.pointerStartY);
+          if (travelFromStart >= PAN_LOCK_TRAVEL_PX) {
+            state.pointerMoved = true;
+          }
+
+          if (Math.abs(rawDx) < 0.2 && Math.abs(rawDy) < 0.2) {
+            return;
+          }
+
+          sendInput({
+            kind: "mouse_move_delta",
+            dx: rawDx / rect.width,
+            dy: rawDy / rect.height,
+          });
+        });
+
+        const release = (event) => {
+          if (!state.pointerDown || event.pointerId !== state.pointerId) {
+            return;
+          }
+
+          const rect = el.feed.getBoundingClientRect();
+          const totalTravel = Math.hypot(event.clientX - state.pointerStartX, event.clientY - state.pointerStartY);
+          const tapDuration = performance.now() - state.pointerStartAt;
+          const isTap =
+            !state.pointerMoved &&
+            totalTravel <= TAP_MAX_TRAVEL_PX &&
+            tapDuration <= TAP_MAX_DURATION_MS &&
+            rect.width > 0 &&
+            rect.height > 0;
+
+          if (isTap) {
+            const localY = event.clientY - rect.top;
+            const button = localY < rect.height * 0.5 ? "right" : "left";
+            sendInput({ kind: "mouse_click", button });
+          }
+
+          state.pointerDown = false;
+          state.pointerId = null;
+          state.pointerMoved = false;
+        };
+
+        el.feed.addEventListener("pointerup", release);
+        el.feed.addEventListener("pointercancel", (event) => {
+          if (!state.pointerDown || event.pointerId !== state.pointerId) {
+            return;
+          }
+          state.pointerDown = false;
+          state.pointerId = null;
+          state.pointerMoved = false;
+        });
+
+        el.feed.addEventListener("contextmenu", (event) => {
+          event.preventDefault();
+        });
+
+        el.feed.addEventListener("wheel", (event) => {
+          event.preventDefault();
+          const deltaX = Math.round(event.deltaX / 12);
+          const deltaY = Math.round(event.deltaY / 12);
+          sendInput({ kind: "scroll", delta_x: deltaX, delta_y: deltaY });
+        });
+      }
+
+      function wireKeyboardToggle() {
+        const setKeyboardOpen = (nextOpen) => {
+          state.keyboardOpen = !!nextOpen;
+          el.keyboardToggle.textContent = state.keyboardOpen ? "Hide Keyboard" : "Show Keyboard";
+          if (state.keyboardOpen) {
+            state.keyboardScrollLockY = window.scrollY || 0;
+            window.scrollTo(0, state.keyboardScrollLockY);
+          }
+        };
+
+        const focusProxy = () => {
+          if (typeof el.keyboardProxy.focus === "function") {
+            try {
+              el.keyboardProxy.focus({ preventScroll: true });
+            } catch (_) {
+              el.keyboardProxy.focus();
+            }
+          }
+        };
+
+        el.keyboardToggle.addEventListener("click", () => {
+          if (state.keyboardOpen) {
+            el.keyboardProxy.blur();
+            return;
+          }
+
+          focusProxy();
+        });
+
+        el.keyboardProxy.addEventListener("focus", () => setKeyboardOpen(true));
+        el.keyboardProxy.addEventListener("blur", () => setKeyboardOpen(false));
+
+        el.keyboardProxy.addEventListener("input", () => {
+          const text = el.keyboardProxy.value;
+          if (!text) {
+            return;
+          }
+          sendInput({ kind: "text", text });
+          el.keyboardProxy.value = "";
+        });
+
+        const keyMap = {
+          Enter: "enter",
+          Backspace: "backspace",
+          Tab: "tab",
+          Escape: "escape",
+          ArrowUp: "arrowup",
+          ArrowDown: "arrowdown",
+          ArrowLeft: "arrowleft",
+          ArrowRight: "arrowright",
+          Delete: "delete",
+          Home: "home",
+          End: "end",
+          PageUp: "pageup",
+          PageDown: "pagedown",
+        };
+
+        el.keyboardProxy.addEventListener("keydown", (event) => {
+          const mapped = keyMap[event.key];
+          if (!mapped) {
+            return;
+          }
+
+          event.preventDefault();
+          sendInput({ kind: "key_press", key: mapped });
+        });
+
+        window.addEventListener(
+          "scroll",
+          () => {
+            if (!state.keyboardOpen) {
+              return;
+            }
+            if (Math.abs((window.scrollY || 0) - state.keyboardScrollLockY) > 1) {
+              window.scrollTo(0, state.keyboardScrollLockY);
+            }
+          },
+          { passive: true }
+        );
+      }
+
+      function wireButtons() {
+        document.getElementById("next").addEventListener("click", () => switchByOffset(1));
+        document.getElementById("prev").addEventListener("click", () => switchByOffset(-1));
+        document
+          .getElementById("left-click")
+          .addEventListener("click", () => sendInput({ kind: "mouse_click", button: "left" }));
+        document
+          .getElementById("right-click")
+          .addEventListener("click", () => sendInput({ kind: "mouse_click", button: "right" }));
+        document.getElementById("refresh").addEventListener("click", async () => {
+          try {
+            await fetchFrames();
+            attachStream(true);
+            setStatus("Frame list refreshed.");
+          } catch (error) {
+            setStatus(error.message);
+          }
+        });
+      }
+
+      function wireInsertText() {
+        el.insertForm.addEventListener("submit", async (event) => {
+          event.preventDefault();
+          const text = el.insertText.value;
+          if (!text) {
+            return;
+          }
+
+          const ok = await sendInput({ kind: "text", text });
+          if (ok) {
+            el.insertText.value = "";
+            setStatus("Inserted text on host.");
+          }
+        });
+      }
+
+      function wireZoomLock() {
+        let lastTouchEndAt = 0;
+
+        const block = (event) => {
+          event.preventDefault();
+        };
+
+        document.addEventListener("gesturestart", block, { passive: false });
+        document.addEventListener("gesturechange", block, { passive: false });
+        document.addEventListener("gestureend", block, { passive: false });
+        document.addEventListener("dblclick", block, { passive: false });
+
+        document.addEventListener(
+          "touchend",
+          (event) => {
+            const now = Date.now();
+            if (now - lastTouchEndAt < 300) {
+              event.preventDefault();
+            }
+            lastTouchEndAt = now;
+          },
+          { passive: false }
+        );
+
+        document.addEventListener(
+          "wheel",
+          (event) => {
+            if (event.ctrlKey) {
+              event.preventDefault();
+            }
+          },
+          { passive: false }
+        );
+      }
+
+      function wireFrameAdjust() {
+        const stepValue = () => {
+          const parsed = Number(el.moveStep.value);
+          if (!Number.isFinite(parsed)) {
+            return 36;
+          }
+          return Math.max(1, Math.min(1000, Math.round(parsed)));
+        };
+
+        document
+          .getElementById("move-up")
+          .addEventListener("click", () => updateVisibleFrame({ dy: -stepValue() }));
+        document
+          .getElementById("move-down")
+          .addEventListener("click", () => updateVisibleFrame({ dy: stepValue() }));
+        document
+          .getElementById("move-left")
+          .addEventListener("click", () => updateVisibleFrame({ dx: -stepValue() }));
+        document
+          .getElementById("move-right")
+          .addEventListener("click", () => updateVisibleFrame({ dx: stepValue() }));
+
+        document
+          .getElementById("scale-up")
+          .addEventListener("click", () => updateVisibleFrame({ scale: 1.08 }));
+        document
+          .getElementById("scale-down")
+          .addEventListener("click", () => updateVisibleFrame({ scale: 0.92 }));
+      }
+
+      async function boot() {
+        wireZoomLock();
+        wirePointer();
+        wireKeyboardToggle();
+        wireButtons();
+        wireInsertText();
+        wireFrameAdjust();
+
+        try {
+          await fetchFrames();
+          attachStream(true);
+          startPolling();
+          setStatus("Connected. If capture is blocked, grant Screen Recording permissions to this app/terminal.");
+        } catch (error) {
+          setStatus(`Startup failed: ${error.message}`);
+        }
+      }
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          stopPolling();
+          closeStreamSocket();
+          state.streamFrameId = null;
+          state.pendingBlob = null;
+          state.renderBusy = false;
+          clearFeedCanvas();
+        } else {
+          (async () => {
+            try {
+              await fetchFrames();
+            } catch (_) {
+              // ignored
+            }
+            attachStream(true);
+            startPolling();
+          })();
+        }
+      });
+
+      boot();
+    </script>
+  </body>
+</html>
